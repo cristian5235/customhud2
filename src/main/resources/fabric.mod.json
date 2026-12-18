@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "customhud",
+  "version": "${version}",
+  "name": "Custom HUD",
+  "description": "Armor durability HUD + effect timers, bottom-right, tuned for GUI scale 3.",
+  "environment": "client",
+  "entrypoints": { "client": ["net.customhud.CustomHudClient"] },
+  "depends": { "fabricloader": ">=0.16.0", "minecraft": "~1.21.11", "fabric-api": "*" }
+}
