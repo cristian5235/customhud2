@@ -63,6 +63,7 @@ public class HudEditScreen extends Screen {
         var armor = HudRenderer.armorBox(width, height, mc, true);
         var eff = HudRenderer.effectsBox(width, height, mc, true);
         double mx = click.x(), my = click.y();
+        dragging = 0;
         if (c.armorEnabled && armor.contains(mx, my)) dragging = 1;
         else if (c.effectsEnabled && eff.contains(mx, my)) dragging = 2;
         return dragging != 0;

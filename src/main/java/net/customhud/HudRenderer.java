@@ -6,24 +6,26 @@ import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
-import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.ColorHelper;
+import net.minecraft.util.math.MathHelper;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Armor/item HUD (bottom-right) + effect tiles (top-right), laid out like the Lunar screenshots at GUI scale 3.
- * Rows (top to bottom): main hand, helmet, chestplate, leggings, boots, offhand. Empty slots are skipped.
- *  - damageable item  -> durability number (green->red) left of the icon + durability bar
- *  - anything else    -> TOTAL count of that item in your inventory, drawn on the icon like a stack count
+ * Armor/item HUD (bottom-right, WHITE numbers) + vanilla-style effect tiles with a timer (top-right).
  */
 public final class HudRenderer {
-    public static final int ROW = 18, ICON = 16, TILE = 24, TILE_GAP = 2;
+    public static final int ROW = 18, ICON = 16, TILE = 24, STEP = 25, ROW_STEP = 26;
     private static final int WHITE = 0xFFFFFFFF;
+
+    private static final Identifier BG = Identifier.ofVanilla("hud/effect_background");
+    private static final Identifier BG_AMBIENT = Identifier.ofVanilla("hud/effect_background_ambient");
 
     public record Box(int x, int y, int w, int h) {
         public boolean contains(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
@@ -32,14 +34,14 @@ public final class HudRenderer {
     private HudRenderer() {}
 
     // ---------------- ARMOR / ITEMS ----------------
-    private record Entry(ItemStack stack, String left, String count, int color) {}
+    private record Entry(ItemStack stack, String left, String count) {}
 
     private static Entry entryFor(MinecraftClient mc, ItemStack s, boolean demo) {
         if (s.isEmpty()) return null;
         if (s.isDamageable())
-            return new Entry(s, String.valueOf(s.getMaxDamage() - s.getDamage()), "", 0xFF000000 | s.getItemBarColor());
+            return new Entry(s, String.valueOf(s.getMaxDamage() - s.getDamage()), "");
         int total = demo ? 188 : totalCount(mc, s);
-        return new Entry(s, "", total > 1 ? String.valueOf(total) : "", WHITE);
+        return new Entry(s, "", total > 1 ? String.valueOf(total) : "");
     }
 
     private static int totalCount(MinecraftClient mc, ItemStack s) {
@@ -97,20 +99,24 @@ public final class HudRenderer {
     public static void drawArmor(DrawContext ctx, MinecraftClient mc, boolean demo) {
         Box b = armorBox(ctx.getScaledWindowWidth(), ctx.getScaledWindowHeight(), mc, demo);
         TextRenderer tr = mc.textRenderer;
+        boolean bar = HudConfig.INSTANCE.showDurabilityBar;
         int i = 0;
         for (Entry e : entries(mc, demo)) {
             int y = b.y + i * ROW;
             int ix = b.x + b.w - ICON;
             ctx.drawItem(e.stack, ix, y);
-            ctx.drawStackOverlay(tr, e.stack, ix, y, e.count);   // durability bar + (total) count
+            // durability bar (the green one) only if enabled; stack counts for normal items always shown
+            if (bar || !e.count.isEmpty())
+                ctx.drawStackOverlay(tr, e.stack, ix, y, e.count);
             if (!e.left.isEmpty())
-                ctx.drawText(tr, e.left, ix - 3 - tr.getWidth(e.left), y + 4, e.color, true);
+                ctx.drawText(tr, e.left, ix - 3 - tr.getWidth(e.left), y + 4, WHITE, true);   // white number
             i++;
         }
     }
 
-    // ---------------- EFFECT TILES ----------------
-    private record Eff(Identifier sprite, String time, String level) {}
+    // ---------------- EFFECT TILES (vanilla look + timer) ----------------
+    private record Eff(Identifier sprite, String time, String level, boolean harmful, boolean ambient,
+                       int duration, boolean infinite) {}
 
     private static String roman(int n) {
         String[] r = {"", "", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"};
@@ -120,10 +126,10 @@ public final class HudRenderer {
     private static List<Eff> effects(MinecraftClient mc, boolean demo) {
         List<Eff> l = new ArrayList<>();
         if (demo) {
-            l.add(new Eff(Identifier.ofVanilla("mob_effect/regeneration"), "3", "II"));
-            l.add(new Eff(Identifier.ofVanilla("mob_effect/absorption"), "2m", ""));
-            l.add(new Eff(Identifier.ofVanilla("mob_effect/speed"), "5m", ""));
-            l.add(new Eff(Identifier.ofVanilla("mob_effect/fire_resistance"), "5m", ""));
+            l.add(new Eff(Identifier.ofVanilla("mob_effect/regeneration"), "3", "II", false, false, 2000, false));
+            l.add(new Eff(Identifier.ofVanilla("mob_effect/absorption"), "2m", "", false, false, 2000, false));
+            l.add(new Eff(Identifier.ofVanilla("mob_effect/speed"), "5m", "", false, true, 2000, false));
+            l.add(new Eff(Identifier.ofVanilla("mob_effect/poison"), "40", "", true, false, 2000, false));
             return l;
         }
         for (StatusEffectInstance e : mc.player.getStatusEffects()) {
@@ -131,32 +137,46 @@ public final class HudRenderer {
                     .map(k -> k.getValue().withPrefixedPath("mob_effect/")).orElse(null);
             if (id == null) continue;
             int secs = e.getDuration() / 20;
-            String t = e.isInfinite() ? "∞" : (secs >= 60 ? (secs / 60) + "m" : String.valueOf(secs));
-            l.add(new Eff(id, t, roman(e.getAmplifier() + 1)));
+            String t = e.isInfinite() ? "\u221E" : (secs >= 60 ? (secs / 60) + "m" : String.valueOf(secs));
+            boolean harmful = !e.getEffectType().value().isBeneficial();
+            l.add(new Eff(id, t, roman(e.getAmplifier() + 1), harmful, e.isAmbient(), e.getDuration(), e.isInfinite()));
         }
         return l;
     }
 
+    /** Same flashing formula as vanilla's status effect overlay. */
+    private static float alpha(Eff e) {
+        if (e.infinite || e.duration > 200) return 1.0F;
+        int n = 10 - e.duration / 20;
+        float a = MathHelper.clamp(e.duration / 10.0F / 5.0F * 0.5F, 0.0F, 0.5F)
+                + MathHelper.cos(e.duration * (float) Math.PI / 5.0F) * MathHelper.clamp(n / 10.0F * 0.25F, 0.0F, 0.25F);
+        return MathHelper.clamp(a, 0.0F, 1.0F);
+    }
+
     public static Box effectsBox(int sw, int sh, MinecraftClient mc, boolean demo) {
         HudConfig c = HudConfig.INSTANCE;
-        int n = Math.max(1, effects(mc, demo).size());
-        int w = n * (TILE + TILE_GAP) - TILE_GAP;
-        return new Box(sw - c.effectsX - w, c.effectsY, w, TILE);
+        int good = 0, bad = 0;
+        for (Eff e : effects(mc, demo)) { if (e.harmful) bad++; else good++; }
+        int cols = Math.max(1, Math.max(good, bad));
+        int w = cols * STEP - 1;
+        int h = bad > 0 ? ROW_STEP + TILE : TILE;
+        return new Box(sw - c.effectsX - w, c.effectsY, w, h);
     }
 
     public static void drawEffects(DrawContext ctx, MinecraftClient mc, boolean demo) {
         Box b = effectsBox(ctx.getScaledWindowWidth(), ctx.getScaledWindowHeight(), mc, demo);
         TextRenderer tr = mc.textRenderer;
-        int i = 0;
+        int good = 0, bad = 0;
         for (Eff e : effects(mc, demo)) {
-            int x = b.x + i * (TILE + TILE_GAP), y = b.y;
-            ctx.fill(x, y, x + TILE, y + TILE, 0xFF3C3C3C);                    // border
-            ctx.fill(x + 1, y + 1, x + TILE - 1, y + TILE - 1, 0xE0141414);    // body
-            ctx.drawGuiTexture(RenderPipelines.GUI_TEXTURED, e.sprite, x + 3, y + 3, 18, 18);
+            int col = e.harmful ? bad++ : good++;
+            int x = b.x + b.w - TILE - col * STEP;
+            int y = b.y + (e.harmful ? ROW_STEP : 0);
+            int color = ColorHelper.getWhite(alpha(e));
+            ctx.drawGuiTexture(RenderPipelines.GUI_TEXTURED, e.ambient ? BG_AMBIENT : BG, x, y, TILE, TILE);
+            ctx.drawGuiTexture(RenderPipelines.GUI_TEXTURED, e.sprite, x + 3, y + 3, 18, 18, color);
             if (!e.level.isEmpty())
                 ctx.drawText(tr, e.level, x + TILE - 2 - tr.getWidth(e.level), y + 2, WHITE, true);
             ctx.drawText(tr, e.time, x + TILE - 2 - tr.getWidth(e.time), y + TILE - 10, WHITE, true);
-            i++;
         }
     }
 

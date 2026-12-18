@@ -7,15 +7,17 @@ import net.fabricmc.loader.api.FabricLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** Offsets are measured from the BOTTOM-RIGHT corner, in GUI pixels (so they stay put at any GUI scale). */
+/** Armor offsets are from the BOTTOM-RIGHT corner; effects offsets are from the TOP-RIGHT corner (GUI pixels). */
 public class HudConfig {
     public boolean armorEnabled = true;
     public int armorX = 3;    // distance from right edge
     public int armorY = 3;    // distance from bottom edge
+    /** Vanilla green durability bar under armor icons. Off = just the white number. */
+    public boolean showDurabilityBar = false;
 
     public boolean effectsEnabled = true;
-    public int effectsX = 2;   // distance from right edge
-    public int effectsY = 2;   // distance from TOP edge
+    public int effectsX = 1;   // distance from right edge (vanilla position)
+    public int effectsY = 1;   // distance from TOP edge (vanilla position)
 
     public boolean customTabList = false;
 
@@ -28,7 +30,10 @@ public class HudConfig {
 
     public static HudConfig load() {
         try {
-            if (Files.exists(FILE)) return GSON.fromJson(Files.readString(FILE), HudConfig.class);
+            if (Files.exists(FILE)) {
+                HudConfig c = GSON.fromJson(Files.readString(FILE), HudConfig.class);
+                if (c != null) return c;
+            }
         } catch (Exception ignored) {}
         return new HudConfig();
     }
