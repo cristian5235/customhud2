@@ -36,11 +36,16 @@ public final class HudRenderer {
     // ---------------- ARMOR / ITEMS ----------------
     private record Entry(ItemStack stack, String left, String count, int color) {}
 
+    /** True when the item is damageable and has this much durability left or less (default 150). */
+    private static boolean isLow(ItemStack s) {
+        return s.isDamageable() && (s.getMaxDamage() - s.getDamage()) <= HudConfig.INSTANCE.lowDurability;
+    }
+
     private static Entry entryFor(MinecraftClient mc, ItemStack s, boolean demo) {
         if (s.isEmpty()) return null;
         if (s.isDamageable()) {
-            // white while undamaged; once damaged the number is colored green -> yellow -> red like the vanilla bar
-            int color = s.getDamage() > 0 ? (0xFF000000 | s.getItemBarColor()) : WHITE;
+            // white normally; once durability left is at/below the threshold the number is colored (green -> yellow -> red)
+            int color = isLow(s) ? (0xFF000000 | s.getItemBarColor()) : WHITE;
             return new Entry(s, String.valueOf(s.getMaxDamage() - s.getDamage()), "", color);
         }
         int total = demo ? 188 : totalCount(mc, s);
@@ -107,8 +112,8 @@ public final class HudRenderer {
             int y = b.y + i * ROW;
             int ix = b.x + b.w - ICON;
             ctx.drawItem(e.stack, ix, y);
-            // durability bar only when the item is damaged (or to show a stack count)
-            if (e.stack.isDamaged() || !e.count.isEmpty())
+            // durability bar only when durability is low (or to show a stack count)
+            if (isLow(e.stack) || !e.count.isEmpty())
                 ctx.drawStackOverlay(tr, e.stack, ix, y, e.count);
             if (!e.left.isEmpty())
                 ctx.drawText(tr, e.left, ix - 3 - tr.getWidth(e.left), y + 4, e.color, true);
