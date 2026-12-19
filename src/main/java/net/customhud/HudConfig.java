@@ -12,8 +12,6 @@ public class HudConfig {
     public boolean armorEnabled = true;
     public int armorX = 3;    // distance from right edge
     public int armorY = 3;    // distance from bottom edge
-    /** Vanilla green durability bar under armor icons. Off = just the white number. */
-    public boolean showDurabilityBar = false;
 
     public boolean effectsEnabled = true;
     public int effectsX = 1;   // distance from right edge (vanilla position)

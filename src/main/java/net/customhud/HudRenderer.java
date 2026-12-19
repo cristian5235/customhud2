@@ -18,7 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Armor/item HUD (bottom-right, WHITE numbers) + vanilla-style effect tiles with a timer (top-right).
+ * Armor/item HUD (bottom-right, numbers white when undamaged, colored when damaged) + vanilla-style effect tiles with a timer (top-right).
  */
 public final class HudRenderer {
     public static final int ROW = 18, ICON = 16, TILE = 24, STEP = 25, ROW_STEP = 26;
@@ -34,14 +34,17 @@ public final class HudRenderer {
     private HudRenderer() {}
 
     // ---------------- ARMOR / ITEMS ----------------
-    private record Entry(ItemStack stack, String left, String count) {}
+    private record Entry(ItemStack stack, String left, String count, int color) {}
 
     private static Entry entryFor(MinecraftClient mc, ItemStack s, boolean demo) {
         if (s.isEmpty()) return null;
-        if (s.isDamageable())
-            return new Entry(s, String.valueOf(s.getMaxDamage() - s.getDamage()), "");
+        if (s.isDamageable()) {
+            // white while undamaged; once damaged the number is colored green -> yellow -> red like the vanilla bar
+            int color = s.getDamage() > 0 ? (0xFF000000 | s.getItemBarColor()) : WHITE;
+            return new Entry(s, String.valueOf(s.getMaxDamage() - s.getDamage()), "", color);
+        }
         int total = demo ? 188 : totalCount(mc, s);
-        return new Entry(s, "", total > 1 ? String.valueOf(total) : "");
+        return new Entry(s, "", total > 1 ? String.valueOf(total) : "", WHITE);
     }
 
     private static int totalCount(MinecraftClient mc, ItemStack s) {
@@ -99,17 +102,16 @@ public final class HudRenderer {
     public static void drawArmor(DrawContext ctx, MinecraftClient mc, boolean demo) {
         Box b = armorBox(ctx.getScaledWindowWidth(), ctx.getScaledWindowHeight(), mc, demo);
         TextRenderer tr = mc.textRenderer;
-        boolean bar = HudConfig.INSTANCE.showDurabilityBar;
         int i = 0;
         for (Entry e : entries(mc, demo)) {
             int y = b.y + i * ROW;
             int ix = b.x + b.w - ICON;
             ctx.drawItem(e.stack, ix, y);
-            // durability bar (the green one) only if enabled; stack counts for normal items always shown
-            if (bar || !e.count.isEmpty())
+            // durability bar only when the item is damaged (or to show a stack count)
+            if (e.stack.isDamaged() || !e.count.isEmpty())
                 ctx.drawStackOverlay(tr, e.stack, ix, y, e.count);
             if (!e.left.isEmpty())
-                ctx.drawText(tr, e.left, ix - 3 - tr.getWidth(e.left), y + 4, WHITE, true);   // white number
+                ctx.drawText(tr, e.left, ix - 3 - tr.getWidth(e.left), y + 4, e.color, true);
             i++;
         }
     }
