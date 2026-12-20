@@ -14,7 +14,7 @@ public class HudConfig {
     public int armorY = 3;    // distance from bottom edge
 
     /** Number color + durability bar only show when this much durability (or less) is left. */
-    public int lowDurability = 150;
+    public int lowDurability = 250;
 
     public boolean effectsEnabled = true;
     public int effectsX = 1;   // distance from right edge (vanilla position)

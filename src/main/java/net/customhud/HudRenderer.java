@@ -36,7 +36,7 @@ public final class HudRenderer {
     // ---------------- ARMOR / ITEMS ----------------
     private record Entry(ItemStack stack, String left, String count, int color) {}
 
-    /** True when the item is damageable and has this much durability left or less (default 150). */
+    /** True when the item is damageable and has this much durability left or less (default 250). */
     private static boolean isLow(ItemStack s) {
         return s.isDamageable() && (s.getMaxDamage() - s.getDamage()) <= HudConfig.INSTANCE.lowDurability;
     }
@@ -104,6 +104,14 @@ public final class HudRenderer {
         return new Box(sw - c.armorX - w, sh - c.armorY - h, w, h);
     }
 
+    /** Durability bar: dark background + colored fill (green when full, shrinking and turning yellow/red as it wears). */
+    private static void drawBar(DrawContext ctx, ItemStack s, int x, int y) {
+        int step = s.getItemBarStep();                 // 0..13 pixels
+        int col = 0xFF000000 | s.getItemBarColor();
+        ctx.fill(x + 2, y + 13, x + 15, y + 15, 0xFF000000);
+        ctx.fill(x + 2, y + 13, x + 2 + step, y + 14, col);
+    }
+
     public static void drawArmor(DrawContext ctx, MinecraftClient mc, boolean demo) {
         Box b = armorBox(ctx.getScaledWindowWidth(), ctx.getScaledWindowHeight(), mc, demo);
         TextRenderer tr = mc.textRenderer;
@@ -112,9 +120,11 @@ public final class HudRenderer {
             int y = b.y + i * ROW;
             int ix = b.x + b.w - ICON;
             ctx.drawItem(e.stack, ix, y);
-            // durability bar only when durability is low (or to show a stack count)
-            if (isLow(e.stack) || !e.count.isEmpty())
-                ctx.drawStackOverlay(tr, e.stack, ix, y, e.count);
+            if (e.stack.isDamageable()) {
+                if (e.stack.isDamaged()) drawBar(ctx, e.stack, ix, y);   // no bar at full durability
+            }
+            else if (!e.count.isEmpty())
+                ctx.drawStackOverlay(tr, e.stack, ix, y, e.count);  // stack count for normal items
             if (!e.left.isEmpty())
                 ctx.drawText(tr, e.left, ix - 3 - tr.getWidth(e.left), y + 4, e.color, true);
             i++;
